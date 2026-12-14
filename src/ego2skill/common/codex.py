@@ -154,6 +154,8 @@ class CodexSession:
     def _command(self, previous, answer_path: Path, images: Iterable[Path]) -> list[str]:
         binary = self.config.get("binary", "codex")
         command = list(binary) if isinstance(binary, (list, tuple)) else [str(binary)]
+        from .provider import overrides
+        command += overrides(self.config)
         command += [
             "--strict-config", "--ask-for-approval", "never", "--sandbox", self.sandbox,
             "-c", "model_reasoning_effort=" + json.dumps(self.effort),

@@ -117,7 +117,7 @@ def visual(context):
            '--rounds', str(options.get('rounds', 1)), '--model', options.get('model', 'gpt-5'),
            '--effort', options.get('reasoning_effort', 'high'), '--service-tier', options.get('service_tier', 'default'),
            '--grounding', options.get('grounding', 'vggt'), '--round-timeout', str(options.get('timeout_seconds', 5400))]
-    for key in ['codex', 'blender', 'mujoco_python', 'vggt_python', 'vggt_root', 'checkpoint', 'auth_source', 'frames', 'prompt', 'skill_library']:
+    for key in ['codex', 'blender', 'mujoco_python', 'vggt_python', 'vggt_root', 'checkpoint', 'auth_source', 'auth_mode', 'frames', 'prompt', 'skill_library']:
         if key in options:
             cmd += ['--' + key.replace('_', '-'), str(options[key])]
     if context.options.reuse_reconstruction:

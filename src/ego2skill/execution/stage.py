@@ -85,6 +85,16 @@ def run(context, plan, draft, root, config, max_trials=None):
     )
     if context.get("initial_hand_support") and not context.get("continuation"):
         prompt += " Initially held objects retain their reconstructed poses; fit initial wrist/fingers to support them from step 0."
+    if context.get("continue_unfinished"):
+        prompt += (
+            " This episode has a finite wall-time budget. Establish and preserve an early full-episode "
+            "checkpoint with clean physics, exact replay, final_state.npz, and exported videos before polishing. "
+            "The pipeline may hand that exact executed state to the next episode when time expires, "
+            "while recording this episode as unfinished. Never label an unverified task as passed. "
+            "Treat HaWoR as a motion reference: explain physically necessary deviations rather than "
+            "undoing a successful manipulation solely to minimize wrist-distance error. "
+            "Do not relax frozen goals, intent criteria or physical checks."
+        )
 
     rounds = int(max_trials) if max_trials and int(max_trials) > 0 else 6
     result = None; stop = "max_rounds"
@@ -108,14 +118,17 @@ def run(context, plan, draft, root, config, max_trials=None):
                 "Also check video similarity (working height, natural posture, no unintended drops/re-pickups). "
                 "Return {intent_checks:[{criterion:exact_text,verdict:pass|fail|unverified,reason:string,"
                 "evidence:[absolute_existing_paths_in_this_trial]}], remaining_issues:[string]}. "
-                "Visual review cannot override physical failure.",
+                "Visual review cannot override physical failure."
+                + (" HaWoR wrist-distance error alone is not a failure criterion. Explain necessary motion "
+                   "corrections and evaluate the frozen task criteria; keep residual similarity concerns as diagnostics."
+                   if context.get("continue_unfinished") else ""),
                 lambda a: acceptance.review(a, criteria, attempt),
                 work / f"review_errors_{i}.json",
                 images=imgs,
             )
             result = acceptance.finish(program, attempt, review)
             write(root / "result.json", result)
-            if result["task_success"] and not review.get("remaining_issues"):
+            if result["task_success"] and (not review.get("remaining_issues") or context.get("continue_unfinished")):
                 stop = "passed"; break
             acc = result.get("acceptance")
             rem = review.get("remaining_issues", [])

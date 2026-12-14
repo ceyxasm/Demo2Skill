@@ -40,10 +40,10 @@ def _charge(path, kind):
         deadline = record.get("deadline")
         remaining = None if deadline is None else deadline - time.time()
         limit = record["limits"].get(kind) if kind else None
-        if (remaining is not None and remaining <= 0) or (
-            kind and limit is not None and record["used"][kind] >= limit
-        ):
-            raise Exhausted(f"Episode budget exhausted: {kind or 'time'}; see {path}")
+        if remaining is not None and remaining <= 0:
+            raise Exhausted(f"Time budget exhausted; see {path}")
+        if kind and limit is not None and record["used"][kind] >= limit:
+            raise Exhausted(f"{kind} budget exhausted; see {path}")
         if kind:
             record["used"][kind] += 1
             stream.seek(0)
@@ -67,12 +67,24 @@ def charge(context, kind=None):
     return min(caps) if caps else UNLIMITED_TIMEOUT
 
 
+def remaining(context):
+    """Stage/episode wall time remaining, without a per-model-call timeout cap."""
+    paths = context.get("budget_files", []) or (
+        [context["budget_file"]] if context.get("budget_file") else []
+    )
+    limits = [_charge(path, None) for path in paths]
+    return min((value for value in limits if value is not None), default=UNLIMITED_TIMEOUT)
+
+
 class Session:
-    def __init__(self, agent, context):
+    def __init__(self, agent, context, timeout=None):
         self.agent, self.context = agent, context
+        self.timeout = _opt(timeout)
 
     def ask(self, *args, **kwargs):
         remaining = charge(self.context, "calls")
+        if self.timeout is not None:
+            remaining = min(remaining, self.timeout)
         req = _opt(kwargs.get("timeout"))
         if req is not None:
             kwargs["timeout"] = min(req, remaining)
