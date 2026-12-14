@@ -18,6 +18,7 @@ dependencies = [
     "coacd",
     "imageio",
     "imageio-ffmpeg",
+    "psutil>=5.9",
 ]
 
 [tool.setuptools.packages.find]

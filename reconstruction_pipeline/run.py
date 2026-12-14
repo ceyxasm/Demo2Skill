@@ -16,6 +16,15 @@ REPO_ROOT = HERE.parent
 sys.path.insert(0, str(HERE.parent / "src"))
 
 
+def sha256_file(path):
+    """Stream large inputs; hashlib.file_digest is unavailable on Python 3.10."""
+    digest = hashlib.sha256()
+    with Path(path).open('rb') as stream:
+        while block := stream.read(65536):
+            digest.update(block)
+    return digest.hexdigest()
+
+
 def write(path, value):
     path.write_text(json.dumps(value, ensure_ascii=False, indent=2))
 
@@ -57,6 +66,7 @@ def main():
     parser.add_argument('--video', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True, help='New directory OUTSIDE source checkout')
     parser.add_argument('--rounds', type=int, default=1)
+    parser.add_argument('--auth-mode', choices=('chatgpt', 'api'), default='chatgpt')
     parser.add_argument('--grounding', choices=['vggt', 'none'], default='vggt')
     parser.add_argument('--frames', type=int, default=48)
     parser.add_argument('--model', default=os.environ.get('DEMO2SKILL_MODEL', 'gpt-5'))
@@ -110,6 +120,12 @@ def main():
                 raise ValueError(f'Cannot save source frame {index}')
         cap.release()
         blocked = {'OPENAI_API_KEY', 'OPENAI_BASE_URL', 'ANTHROPIC_API_KEY', 'ANTHROPIC_BASE_URL', 'PYTHONPATH'}
+        if args.auth_mode == 'api':
+            if not os.environ.get('OPENAI_API_KEY', '').strip():
+                raise ValueError('API authentication requires OPENAI_API_KEY')
+            if args.auth_source is not None:
+                raise ValueError('Do not supply personal auth_source in API mode')
+            blocked.remove('OPENAI_API_KEY')
         env = {k: v for k, v in os.environ.items() if not k.startswith('CODEX_') and k not in blocked}
         env.update(CODEX_HOME=str(runtime / 'codex'), HOME=str(runtime / 'home'),
                    CODEX_SQLITE_HOME=str(runtime / 'sqlite'), TMPDIR=str(runtime / 'tmp'),
@@ -123,7 +139,12 @@ def main():
                         project_doc_max_bytes=0, developer_instructions=tool_instructions, cli_auth_credentials_store='file', web_search='disabled',
                         sqlite_home=str(runtime / 'sqlite'), log_dir=str(runtime / 'logs'))
         config = '\n'.join(f'{k} = {json.dumps(v)}' for k, v in settings.items())
-        config += '\n[model_providers.isolated_codex]\nname = "Isolated freeform reconstruction"\nbase_url = "https://chatgpt.com/backend-api/codex"\nwire_api = "responses"\nrequires_openai_auth = true\nsupports_websockets = false\n[memories]\ngenerate_memories = false\nuse_memories = false\n[features]\nmemories = false\napps = false\nmulti_agent = false\nshell_snapshot = false\n[agents]\nenabled = false\n'
+        backend = ('base_url = "https://api.openai.com/v1"\nenv_key = "OPENAI_API_KEY"\nrequires_openai_auth = false\n'
+                   if args.auth_mode == 'api' else 'base_url = "https://chatgpt.com/backend-api/codex"\nrequires_openai_auth = true\n')
+        config += ('\n[model_providers.isolated_codex]\nname = "Isolated freeform reconstruction"\n'
+                   + backend + 'wire_api = "responses"\nsupports_websockets = false\n'
+                   '[memories]\ngenerate_memories = false\nuse_memories = false\n[features]\n'
+                   'memories = false\napps = false\nmulti_agent = false\nshell_snapshot = false\n[agents]\nenabled = false\n')
         (runtime / 'codex/config.toml').write_text(config)
         if args.reuse_visual:
             from ego2skill.reconstruction.handoff import workspace
@@ -164,7 +185,7 @@ def main():
             prompt += (HERE / 'handoff_prompt.txt').read_text().replace('__PYTHON__', args.python)
         prompt += f'\nReconstruction skills ({len(skills)} entries): search before modeling with {args.python} tools/skill_search.py "motion/material/interaction keywords" --top-k 5; optionally --category. Read matching reconstruction_skills/<name>/SKILL.md only. These are general experience, not GT or scene assets. After a completed reconstruction, write new reusable experience to skill_updates/<name>/SKILL.md only if missing from the library. YAML fields: name, description, metadata.categories and metadata.tags (comma-separated strings). Categories: mechanisms, part-coupling, object-interaction, physical-effects, deformables, general. Describe representation, decisions, checks and limits; no scene-specific dimensions/assets, run paths, GT, credentials or unverified success claims. Only new names are published after package checks; do not edit the shared library.\n'
         (work / 'TASK.txt').write_text(prompt)
-        write(root / 'protocol.json', dict(video=str(args.video), video_sha256=hashlib.file_digest(args.video.open('rb'), 'sha256').hexdigest(),
+        write(root / 'protocol.json', dict(video=str(args.video), video_sha256=sha256_file(args.video),
               frames=count, fps=fps, model=args.model, effort=args.effort, service_tier=args.service_tier,
               rounds=args.rounds, grounding=args.grounding, skill_library=str(args.skill_library.resolve()), skills=skills, renderer_intervention=False, physics=True, mujoco_python=args.mujoco_python, robot_rollout=False, interaction_modeling=True,
               isolation='Separate HOME/CODEX_HOME/SQLite/cache/log/tmp; auth only, no memory; prompt path restrictions are not OS access control'))
@@ -246,7 +267,7 @@ def main():
                 raise RuntimeError('Codex failed/timed out or returned no session; logs/candidate preserved')
         if errors:
             raise RuntimeError('Incomplete final package: ' + repr(errors))
-        write(root / 'candidate_frozen.json', {p: hashlib.file_digest((work / p).open('rb'), 'sha256').hexdigest() for p in ['scene.blend', 'scene.glb', 'camera.json']})
+        write(root / 'candidate_frozen.json', {p: sha256_file(work / p) for p in ['scene.blend', 'scene.glb', 'camera.json']})
         write(root / 'skill_library_update.json', publish_skills(work, args.skill_library))
         status('complete', status='complete', session=session, scene=str(work / 'scene.blend'))
         return 0

@@ -26,8 +26,10 @@ def configuration(path=None):
 
 
 def codex_command(config, output, images=()):
+    from .common.provider import overrides
     return [
         config.get("binary", "codex"),
+        *overrides(config),
         "--strict-config",
         "--ask-for-approval",
         "never",

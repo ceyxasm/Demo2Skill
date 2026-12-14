@@ -54,4 +54,5 @@ def session(root, name, config, context, *, include_skills=False):
         + guidance + "\n" + instructions
     )
     from .budget import Session
-    return Session(CodexSession(config["codex"], work, root / "sessions" / name), context)
+    return Session(CodexSession(config["codex"], work, root / "sessions" / name), context,
+                   timeout=config["codex"].get("timeout_seconds"))

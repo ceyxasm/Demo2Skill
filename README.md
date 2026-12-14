@@ -1,3 +1,38 @@
+# About this fork
+
+This personal fork keeps Demo2Skill's video-to-scene and robot-motion pipeline,
+while adding operator-controlled time budgets and optional continuation past an
+unfinished episode.
+
+**Upstream baseline:** `OrangeRangeAngeNge/Demo2Skill` `main` at
+[`a683f9926f5615d181b9e9625178bf0ab97a14fe`](https://github.com/OrangeRangeAngeNge/Demo2Skill/commit/a683f9926f5615d181b9e9625178bf0ab97a14fe)
+— “Clarify default --max-trials 0 execution setting in README” (December 9, 2026).
+This was the upstream starting commit when this fork's work began. Keep this
+baseline when comparing future upstream updates; deployment images should pin
+an exact reviewed commit from this fork.
+
+Differences from that upstream baseline:
+
+- A total reconstruction deadline, plus the existing per-round timeout. Execution
+  and episode budgets can also be supplied through external JSON or CLI flags.
+  Changing supported settings does not require rebuilding an image.
+- Opt-in unfinished-episode handover: select a complete, physics-valid checkpoint,
+  recheck replay and its exact final state, then continue without resetting objects
+  or relabeling an unfinished task as passed.
+- Execution prompts encourage saving a usable checkpoint before polishing and
+  distinguish necessary physical corrections from HaWoR wrist-distance diagnostics.
+- Explicit OpenAI API authentication and Python 3.10-compatible hashing in source,
+  replacing the downstream build-time source patches. ChatGPT mode remains available.
+
+Absent configuration preserves upstream's unlimited budget defaults and stops on
+unfinished episodes. This adds continuation within a run, not restart/resume of
+an interrupted job. Deterministic local tests pass; a full GPU/model run is still
+pending. See [configuration and handover details](docs/artha-runtime-budgets.md).
+
+---
+
+The original upstream README follows.
+
 <div align="center">
 
 # Demo2Skill
