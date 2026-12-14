@@ -5,6 +5,7 @@ success is inferred from MJCF compilation or passive settling.
 """
 
 import copy
+import hashlib
 import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -12,6 +13,7 @@ from pathlib import Path
 import cv2
 import mujoco
 import numpy as np
+from PIL import Image
 from scipy.spatial.transform import Rotation
 from scipy.optimize import least_squares
 
@@ -148,6 +150,20 @@ def camera_axes(c):
     return np.column_stack([x, y, z])
 
 
+def mujoco_texture_path(texture_file, run):
+    """Convert JPEG textures for MuJoCo without changing the authored files."""
+    source = Path(texture_file).resolve()
+    if source.suffix.lower() not in ('.jpg', '.jpeg'):
+        return source
+    digest = hashlib.sha256(source.read_bytes()).hexdigest()
+    target = Path(run).resolve() / 'textures' / f'{digest}.png'
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if not target.exists():
+        with Image.open(source) as image:
+            image.convert('RGB').save(target, format='PNG')
+    return target
+
+
 def build(scene, run):
     s = validate(scene)
     root = ET.Element("mujoco", model="general rigid and passive hinge reconstruction")
@@ -259,7 +275,7 @@ def build(scene, run):
             ET.SubElement(assets,'mesh',name=name,file=str(Path(g['mesh_file']).resolve()),inertia='shell')
             appearance={}
             if g.get('texture_file'):
-                ET.SubElement(assets,'texture',name=name+'_tex',type='2d',file=str(Path(g['texture_file']).resolve()))
+                ET.SubElement(assets,'texture',name=name+'_tex',type='2d',file=str(mujoco_texture_path(g['texture_file'], run)))
                 ET.SubElement(assets,'material',name=name+'_mat',texture=name+'_tex',texuniform='false')
                 appearance['material']=name+'_mat'
             ET.SubElement(nodes[b['name']],'geom',**appearance,name=name,type='mesh',mesh=name,
